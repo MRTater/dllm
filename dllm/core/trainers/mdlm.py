@@ -167,6 +167,12 @@ class MDLMTrainer(transformers.Trainer):
 
         # === 3. Forward pass through the model ===
         # The model predicts clean tokens given noised inputs.
+        # Some HF "remote-code" models (e.g. Dream) feed the raw 2D padding
+        # mask straight to F.scaled_dot_product_attention, which requires a
+        # 4D bool/float mask broadcastable to [B, H, L, L]. Expand it here.
+        if attention_mask is not None and attention_mask.dim() == 2:
+            key_mask = attention_mask.to(torch.bool)  # [B, L]
+            attention_mask = key_mask[:, None, None, :].expand(b, 1, l, l)
         outputs = model(input_ids=noised_input_ids, attention_mask=attention_mask)
         outputs = self._postprocess_outputs(outputs)
         logits = outputs.logits

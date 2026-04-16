@@ -342,6 +342,45 @@ bash examples/fastdllm/dream/eval.sh --model_name_or_path "Dream-org/Dream-v0-Ba
 ```
 
 
+## Analyzing HumanEval Results
+
+After running HumanEval evaluation, you can analyze and export the results using the scripts in `scripts/`.
+
+### Analyze results
+
+Compute pass rate, error type breakdown, and per-task-range statistics:
+
+```bash
+python scripts/analyze_humaneval.py <path_to_samples.jsonl>
+```
+
+Options:
+- `--rerun`: Re-execute failed code to get exact error types (e.g. `TypeError`, `IndexError`). Slower but more precise.
+- `--show-failures N`: Number of failed examples to display in the terminal (default: 5).
+
+```bash
+# Example
+python scripts/analyze_humaneval.py eval_results/dream_humaneval_20260410_102736/.ckpts__dream_7b_icoder_20260408_152322__checkpoint-final/samples_humaneval_instruct_dream_2026-04-10T12-12-30.145596.jsonl --show-failures 10
+```
+
+A summary JSON is saved alongside the input file as `*_analysis.json`.
+
+### Export samples to individual files
+
+Export each HumanEval sample to a separate `.py` file containing the prompt, generated code, canonical solution, test cases, and raw model output:
+
+```bash
+python scripts/export_humaneval_samples.py <path_to_samples.jsonl> [--outdir <dir>]
+```
+
+Files are organized into `passed/` and `failed/` subdirectories. Each file is valid Python with all special characters (`\n`, `\t`, etc.) rendered as actual whitespace, making it easy to read and run directly.
+
+```bash
+# Example
+python scripts/export_humaneval_samples.py eval_results/dream_humaneval_20260410_102736/.ckpts__dream_7b_icoder_20260408_152322__checkpoint-final/samples_humaneval_instruct_dream_2026-04-10T12-12-30.145596.jsonl --outdir my_export
+```
+
+
 ## Citation
 ```
 @misc{zhou2026dllm,

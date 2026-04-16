@@ -137,3 +137,9 @@ dmypy.json
 /wandb/
 /.logs/
 /.models/
+.ckpts/
+.claude/
+
+log/
+tmp_*
+eval_*/

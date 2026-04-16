@@ -1,0 +1,7 @@
+{
+  "bos_token": "<|beginoftext|>",
+  "eos_token": "<|endoftext|>",
+  "mask_token": "<|mask|>",
+  "pad_token": "<|endoftext|>",
+  "unk_token": "<|unk|>"
+}

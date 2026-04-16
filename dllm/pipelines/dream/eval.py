@@ -78,6 +78,20 @@ class DreamEvalHarness(BaseEvalHarness):
         self.mc_num = int(kwargs.get("mc_num", eval_config.mc_num))
         self.sampling_eps = float(kwargs.get("sampling_eps", eval_config.sampling_eps))
 
+    def apply_chat_template(
+        self,
+        chat_history: list[dict[str, str]],
+        add_generation_prompt: bool = True,
+    ) -> str:
+        """Format chat history for input to the LM."""
+        return self.tokenizer.apply_chat_template(
+            chat_history,
+            tokenize=False,
+            interleaved=True,
+            add_generation_prompt=add_generation_prompt,
+            continue_final_message=not add_generation_prompt,
+        )
+
     # ── Public API (lm-eval) ──────────────────────────────────────────
 
     @torch.no_grad()

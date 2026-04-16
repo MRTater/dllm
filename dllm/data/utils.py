@@ -58,6 +58,9 @@ def load_sft_dataset(
         elif _match(dataset_name_or_path, "HuggingFaceH4/ultrachat_200k"):
             ds = load_dataset(dataset_name_or_path)
             ds = DatasetDict({"train": ds["train_sft"], "test": ds["test_sft"]})
+        elif _match(dataset_name_or_path, "microsoft/EpiCoder-func-380k"):
+            # NOTE: same dataset logic
+            ds = load_dataset_opc_sft(dataset_name_or_path)
         else:
             ds = load_dataset(dataset_name_or_path)
 

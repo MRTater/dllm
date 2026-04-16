@@ -240,8 +240,12 @@ def default_sft_map_fn(row, *, tokenizer, mask_prompt_loss: bool = True) -> dict
     labels = prompt_response_tokens.copy()
 
     if mask_prompt_loss:
+        if "icontent" in row["messages"][-1]:
+            interleaved = True
+        else:
+            interleaved = False
         prompt_tokens = tokenizer.apply_chat_template(
-            row["messages"][:-1], tokenize=True, add_generation_prompt=True
+            row["messages"][:-1], tokenize=True, add_generation_prompt=True, interleaved=interleaved
         )
         labels[: len(prompt_tokens)] = [-100] * len(prompt_tokens)
         return {

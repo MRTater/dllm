@@ -27,6 +27,7 @@ Slurm users
 """
 
 import os
+import random
 from dataclasses import dataclass, field
 from functools import partial
 
@@ -35,12 +36,50 @@ import transformers
 
 import dllm
 
+
+class WandbSampleLoggerCallback(transformers.TrainerCallback):
+    """Periodically log a few decoded training examples to W&B as a Table."""
+
+    def __init__(self, train_dataset, tokenizer, every_n_steps: int = 100, num_samples: int = 4):
+        self.train_dataset = train_dataset
+        self.tokenizer = tokenizer
+        self.every_n_steps = every_n_steps
+        self.num_samples = num_samples
+
+    def on_step_end(self, args, state, control, **kwargs):
+        if not state.is_world_process_zero:
+            return
+        if self.every_n_steps <= 0 or state.global_step % self.every_n_steps != 0:
+            return
+        try:
+            import wandb
+        except ImportError:
+            return
+        if wandb.run is None:
+            return
+        idxs = random.sample(range(len(self.train_dataset)), min(self.num_samples, len(self.train_dataset)))
+        rows = []
+        for i in idxs:
+            ex = self.train_dataset[i]
+            ids = ex["input_ids"]
+            labels = ex.get("labels", ids)
+            text = self.tokenizer.decode(ids, skip_special_tokens=False)
+            response_ids = [t for t, l in zip(ids, labels) if l != -100]
+            response = self.tokenizer.decode(response_ids, skip_special_tokens=False)
+            rows.append([i, len(ids), text, response])
+        table = wandb.Table(columns=["index", "length", "full_text", "response_only"], data=rows)
+        wandb.log({"train_examples": table}, step=state.global_step)
+
 logger = dllm.utils.get_default_logger(__name__)
 
 
 @dataclass
 class ModelArguments(dllm.utils.ModelArguments):
     model_name_or_path: str = ".models/a2d/Qwen3-0.6B"
+    tokenizer_name_or_path: str = field(
+        default=None,
+        metadata={"help": "Optional separate tokenizer path. If set, overrides model_name_or_path for tokenizer loading and resizes model embeddings to match."},
+    )
 
 
 @dataclass
@@ -51,6 +90,14 @@ class DataArguments(dllm.utils.DataArguments):
     mask_prompt_loss: bool = field(
         default=True,
         metadata={"help": "Whether to mask the loss on the prompt tokens"},
+    )
+    wandb_sample_every_n_steps: int = field(
+        default=0,
+        metadata={"help": "If > 0, log this many decoded training examples to W&B every N steps."},
+    )
+    wandb_num_samples: int = field(
+        default=4,
+        metadata={"help": "Number of training examples to log per W&B sample-logging step."},
     )
 
 
@@ -78,7 +125,19 @@ def train():
     # ----- Model ------------------------------------------------------------------
     model = dllm.utils.get_model(model_args=model_args)
     # ----- Tokenizer --------------------------------------------------------------
-    tokenizer = dllm.utils.get_tokenizer(model_args=model_args)
+    if model_args.tokenizer_name_or_path:
+        tokenizer = transformers.AutoTokenizer.from_pretrained(
+            model_args.tokenizer_name_or_path, padding_side="right"
+        )
+        if tokenizer.pad_token is None:
+            tokenizer.pad_token = tokenizer.eos_token
+        if len(tokenizer) >= model.get_input_embeddings().weight.shape[0]:
+            logger.info(
+                f"Resizing token embeddings from {model.get_input_embeddings().weight.shape[0]} to {len(tokenizer)}"
+            )
+            model.resize_token_embeddings(len(tokenizer))
+    else:
+        tokenizer = dllm.utils.get_tokenizer(model_args=model_args)
 
     # ----- Dataset ----------------------------------------------------------------
     with accelerate.PartialState().local_main_process_first():
@@ -120,6 +179,15 @@ def train():
             )
         ),
     )
+    if data_args.wandb_sample_every_n_steps > 0:
+        trainer.add_callback(
+            WandbSampleLoggerCallback(
+                train_dataset=dataset["train"],
+                tokenizer=tokenizer,
+                every_n_steps=data_args.wandb_sample_every_n_steps,
+                num_samples=data_args.wandb_num_samples,
+            )
+        )
     trainer.train()
     trainer.save_model(os.path.join(training_args.output_dir, "checkpoint-final"))
     trainer.processing_class.save_pretrained(

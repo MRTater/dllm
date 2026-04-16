@@ -59,6 +59,7 @@ def get_model(
         "device_map": device_map,
         "quantization_config": quant_config,
         "attn_implementation": attn_implementation,
+        "trust_remote_code": True,
         "config": config,
     }
 
@@ -66,8 +67,20 @@ def get_model(
         model = transformers.AutoModelForMaskedLM.from_pretrained(
             model_name_or_path, **params
         )
+        print("MaskedLM cls:", type(model).__name__)
+        print("MaskedLM lm_head norm:", model.get_output_embeddings().weight.float().norm().item())
     except Exception:
-        model = transformers.AutoModel.from_pretrained(model_name_or_path, **params)
+        try:
+            model = transformers.AutoModelForCausalLM.from_pretrained(
+                model_name_or_path, **params
+            )
+            print("CausalLM cls:", type(model).__name__)
+        except Exception:
+            model = transformers.AutoModel.from_pretrained(
+                model_name_or_path, **params
+            )
+            print("AutoModel cls:", type(model).__name__)
+            print("AutoModel has lm_head:", model.get_output_embeddings() is not None)
 
     # --- if quantized, prepare for LoRA / QLoRA training ---
     if load_in_4bit and quant_config is not None:
@@ -130,7 +143,7 @@ def get_tokenizer(
         tokenizer.bos_token = tokenizer.pad_token
 
     # If model is not provided, return as-is
-    model_cfg = transformers.AutoConfig.from_pretrained(model_name_or_path)
+    model_cfg = transformers.AutoConfig.from_pretrained(model_name_or_path, trust_remote_code=True)
     model_cls = transformers.AutoModel._model_mapping[type(model_cfg)]
 
     # ---------------- Model-specific customization ----------------
